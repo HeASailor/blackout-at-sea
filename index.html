@@ -32,7 +32,7 @@ canvas#game{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 </style>
 <canvas id="game" aria-label="Engine room, seen from above"></canvas>
 <div id="hud" hidden>
-<div id="stats"><div class="g">TIME<b id="time">0:00</b></div><div class="g">ROCKS<b id="dist"></b></div><div class="g">BLACKOUTS<b id="bo">1</b></div></div>
+<div id="stats"><div class="g">TIME<b id="time">0:00</b></div><div class="g">ROCKS<b id="dist"></b></div><div class="g">SCORE<b id="bo">0</b></div></div>
 <div id="goal"></div><div id="load"><i></i></div><div id="msg" aria-live="polite"></div>
 </div>
 <div id="cap" role="status" style="display:none;position:fixed;left:10px;right:10px;bottom:124px;max-width:460px;margin:0 auto;background:#fff;color:#111;border:3px solid #ff4d4d;border-radius:14px;padding:8px 12px;font:800 15px/1.35 system-ui;text-align:center;pointer-events:none;z-index:2"></div>
@@ -147,10 +147,10 @@ function size(){const r=devicePixelRatio||1;vw=innerWidth;vh=innerHeight;for(con
 addEventListener('resize',size);size();
 const msg=(m,col)=>{$('msg').textContent=m;$('msg').style.color=col||'#dce7f3';msgT=3.5};
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
-function penalty(m,s){t+=s;dist-=s*3;msg(m+' (+'+s+'s)','#ff6b6b');beep(110,.5,'sawtooth',.1)}
+function penalty(m,s){points(-50);t+=s;dist-=s*3;msg(m+' (+'+s+'s)','#ff6b6b');beep(110,.5,'sawtooth',.1)}
 function buzz(p){try{navigator.vibrate?.(p)}catch(e){}}
-function blackout(m){nagT=18;setTimeout(()=>say('What did you DO down there?! We are black again!'),700);sfx.bang();sfx.powerDown();setTimeout(()=>sfx.bells(),500);alarmT=1.2;bo++;shake=.8;buzz([200,80,200]);step=3;load=0;closeSheet();penalty('BLACKOUT! '+m+' Restart DG2.',12);engine()}
-function advance(m){const k=STEPS[step][0];step++;if(k==='emg'){nagT=22;setTimeout(()=>{if(mode!=='play')return;sfx.pa();setTimeout(()=>{if(mode==='play')say('Engine room, this is the Captain. Emergency generator is up. What is your status?')},1200)},2600)}if(k==='emg'||k==='dg2')sfx.genStart();else if(['sw','fw','lo','fuel'].includes(k)){sfx.clunk();sfx.pump()}else if(k==='msb'){sfx.clunk();if(step>9)sfx.genStart()}else if(k==='me'){sfx.genStart();setTimeout(sfx.horn,900)}else if(k==='leak')sfx.clunk();msg(m,'#43e08a');beep(523,.12);setTimeout(()=>beep(784,.25),110);engine();if(step>=STEPS.length)finish(true);else if(RADIO[step]){const n=step;setTimeout(()=>{if(mode==='play'&&step===n){msg(RADIO[n],'#8fd0ff');msgT=5;sfx.radio();if(role==='deck'){if(DSAY[n]){nagT=18;say(DSAY[n]);if(n===7)for(let i=0;i<3;i++)sweep(2600,3100,.35,.12,'sine',i*.45)}}else if(n===10){nagT=18;say('Fire in the engine room! Get it out, NOW!')}else if(n===5){nagT=18;say('Good, lights are back. Now give me my pumps!')}if(role==='engine'&&n===10){shake=.6;buzz(400)}}},1100)}}
+function blackout(m){points(-200,'blackout');nagT=18;setTimeout(()=>say('What did you DO down there?! We are black again!'),700);sfx.bang();sfx.powerDown();setTimeout(()=>sfx.bells(),500);alarmT=1.2;bo++;shake=.8;buzz([200,80,200]);step=3;load=0;closeSheet();penalty('BLACKOUT! '+m+' Restart DG2.',12);engine()}
+function advance(m){const k=STEPS[step][0];{const fast=Math.max(0,Math.round(100-(t-lastJob)*5));lastJob=t;points(100+fast,fast>50?'FAST!':'')}step++;if(k==='emg'){nagT=22;setTimeout(()=>{if(mode!=='play')return;sfx.pa();setTimeout(()=>{if(mode==='play')say('Engine room, this is the Captain. Emergency generator is up. What is your status?')},1200)},2600)}if(k==='emg'||k==='dg2')sfx.genStart();else if(['sw','fw','lo','fuel'].includes(k)){sfx.clunk();sfx.pump()}else if(k==='msb'){sfx.clunk();if(step>9)sfx.genStart()}else if(k==='me'){sfx.genStart();setTimeout(sfx.horn,900)}else if(k==='leak')sfx.clunk();msg(m,'#43e08a');beep(523,.12);setTimeout(()=>beep(784,.25),110);engine();if(step>=STEPS.length)finish(true);else if(RADIO[step]){const n=step;setTimeout(()=>{if(mode==='play'&&step===n){msg(RADIO[n],'#8fd0ff');msgT=5;sfx.radio();if(role==='deck'){if(DSAY[n]){nagT=18;say(DSAY[n]);if(n===7)for(let i=0;i<3;i++)sweep(2600,3100,.35,.12,'sine',i*.45)}}else if(n===10){nagT=18;say('Fire in the engine room! Get it out, NOW!')}else if(n===5){nagT=18;say('Good, lights are back. Now give me my pumps!')}if(role==='engine'&&n===10){shake=.6;buzz(400)}}},1100)}}
 function sheet(html){keys={};joy=null;$('card').innerHTML=html;$('sheet').style.display='flex'}
 function closeSheet(){mini=null;holding=false;$('sheet').style.display='none'}
 const head=(h,p)=>`<h2>${h}</h2><p>${p}</p>`,leave='<button id="x">Step back</button>';
@@ -171,6 +171,26 @@ fire(){sheet(head('FIRE ON DG1','Aim at the base and hold. Let go and it grows b
 pump(){if(load>35){blackout('Motor started while the load was still high.');return}load=100;advance('Pump running. Watch the load settle.')},
 me(){sequence('MAIN ENGINE','“Air before fuel. Tell the bridge last.”',['Fuel on, START','Report “Engine ready”','Air kick (no fuel)'],[2,0,1],'She lives!')}};
 Object.assign(OPEN,DOPEN);
+// ---- fun extras ----
+let score=0,lastJob=0,boost=0,mugs=[],cat={x:600,y:170,tx:600,ty:170,wait:0},pets=0,callAt=40,called=false,pops=[],conf=[];
+function pop(text,x=P.x,y=P.y,col='#ffd23e'){pops.push({text,x,y,l:1.4,col})}
+function points(n,why){score=Math.max(0,score+n);pop((n>0?'+':'')+n+(why?' '+why:''),P.x,P.y-24,n>0?'#ffd23e':'#ff6b6b')}
+function spot(){for(let i=0;i<300;i++){const x=40+Math.random()*(W-80),y=40+Math.random()*(H-80);if(!hit(x,y)&&Math.hypot(x-P.x,y-P.y)>160&&mugs.every(m=>Math.hypot(x-m.x,y-m.y)>150))return{x,y}}return{x:P.x,y:P.y}}
+function resetFun(){score=0;lastJob=0;boost=0;mugs=[];for(let i=0;i<3;i++)mugs.push(spot());const q=spot();cat={x:q.x,y:q.y,tx:q.x,ty:q.y,wait:1,cool:0};pets=0;callAt=30+Math.random()*25;called=false;pops=[];conf=[]}
+function meow(){sweep(750,1150,.18,.14,'triangle');sweep(1150,600,.4,.14,'triangle',.18)}
+function officeCall(){called=true;for(let i=0;i<6;i++)sweep(1300,1310,.1,.08,'square',i*.15+(i>2?.5:0));
+sheet(head('📞 SATELLITE PHONE','It is the office. “Hello! Small thing. Can you send the incident report in the next five minutes?”')+'<div class="btns"><button data-i="0">“Sure, typing it now.”</button><button data-i="1">“Busy saving your ship!” (hang up)</button><button data-i="2">“Kkkhh… bad signal… kkhh…”</button></div>');
+$('card').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{closeSheet();const i=+b.dataset.i;if(i===0){penalty('You typed while she drifted.',10);say('Are you writing EMAILS?!')}else{if(i===2)hiss(2000,.8,.3,'bandpass');points(i===1?250:150,i===1?'legend':'classic')}})}
+function funTick(dt){boost=Math.max(0,boost-dt);cat.cool=Math.max(0,cat.cool-dt);
+mugs=mugs.filter(m=>{if(Math.hypot(m.x-P.x,m.y-P.y)>26)return true;boost=8;points(50,'☕ coffee!');hiss(1200,.35,.2,'bandpass');beep(660,.1,'sine',.1);return false});
+const dx=cat.tx-cat.x,dy=cat.ty-cat.y,l=Math.hypot(dx,dy);if(l<6){if((cat.wait-=dt)<=0){const q=spot();cat.tx=q.x;cat.ty=q.y;cat.wait=1+Math.random()*3}}else{const x=cat.x+dx/l*70*dt,y=cat.y+dy/l*70*dt;if(hit(x,y)){cat.tx=cat.x;cat.ty=cat.y}else{cat.x=x;cat.y=y}}
+if(!cat.cool&&Math.hypot(cat.x-P.x,cat.y-P.y)<28){cat.cool=12;meow();points(100,'🐈 good cat');if(++pets===2)say('Are you playing with the cat?!')}
+if(!called&&t>callAt&&$('sheet').style.display==='none')officeCall()}
+function drawFun(cx,cy){c.textAlign='center';c.textBaseline='middle';const sx=x=>(x-cx)*S,sy=y=>(y-cy)*S;
+if(mode==='play'){c.font=`${22*S}px system-ui`;mugs.forEach(m=>c.fillText('☕',sx(m.x),sy(m.y)+Math.sin(performance.now()/250)*3));c.fillText('🐈',sx(cat.x),sy(cat.y))}
+c.font='800 14px system-ui';pops=pops.filter(p=>(p.l-=.016)>0);pops.forEach(p=>{p.y-=.5;c.lineWidth=3;c.strokeStyle='#000';c.strokeText(p.text,sx(p.x),sy(p.y));c.fillStyle=p.col;c.fillText(p.text,sx(p.x),sy(p.y))});
+if(mode==='win'){if(conf.length<140)for(let i=0;i<4;i++)conf.push({x:Math.random()*vw,y:-10,v:2+Math.random()*3,h:Math.random()*360});conf.forEach(p=>{p.y+=p.v;p.x+=Math.sin(p.y/30);rect(p.x,p.y,6,10,`hsl(${p.h},90%,60%)`)});conf=conf.filter(p=>p.y<vh)}
+c.textBaseline='alphabetic'}
 function near(){if(step>=STEPS.length)return false;const [x,y]=AT[STEPS[step][0]];return Math.hypot(P.x-x,P.y-y)<55}
 function use(){if(mode!=='play'||$('sheet').style.display!=='none')return;if(!near()){msg('Nothing to do here. Follow the arrow.');return}const k=STEPS[step][0];(['sw','fw','lo','fuel'].includes(k)?OPEN.pump:OPEN[k])()}
 $('act').onpointerdown=e=>{e.preventDefault();use()};$('act').onclick=e=>{if(!e.detail)use()};
@@ -180,20 +200,20 @@ cv.onpointerdown=e=>{joy={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};try{
 cv.onpointermove=e=>{if(joy&&joy.id===e.pointerId){joy.dx=e.clientX-joy.x;joy.dy=e.clientY-joy.y}};
 cv.onpointerup=cv.onpointercancel=e=>{if(joy&&joy.id===e.pointerId)joy=null};
 const hit=(x,y)=>x<22||y<22||x>W-22||y>H-22||BOX.some(b=>x>b[0]-13&&x<b[0]+b[2]+13&&y>b[1]-13&&y<b[1]+b[3]+13);
-function finish(win){mode=win?'win':'lost';closeSheet();engine();if(!win)sfx.crash();say(win?(role==='deck'?'Anchor is holding! Brilliant work!':'She is moving! Brilliant work, engineer!'):'Brace! Brace! Brace!');const m=Math.max(0,Math.round(dist));
+function finish(win){mode=win?'win':'lost';closeSheet();engine();if(!win)sfx.crash();say(win?(role==='deck'?'Anchor is holding! Brilliant work!':'She is moving! Brilliant work, engineer!'):'Brace! Brace! Brace!');const m=Math.max(0,Math.round(dist));if(win){score+=Math.round(m/2)}
 const rank=!win?'Part of the reef now':bo===1&&m>500?(role==='deck'?'Legend of the deck':'Legend of the engine room'):m>250?(role==='deck'?'Solid deck officer':'Solid engineer'):'Survived. Barely.';
 let best='';if(win)try{const o=+localStorage.getItem('bas-best-'+role)||0;if(!o||t<o){localStorage.setItem('bas-best-'+role,t);best=o?'New personal best!':''}else best='Your best: '+clock(o)}catch(e){}
-const text=role==='deck'?(win?`I anchored MV Nightjar in ${clock(t)}, ${m} m from the rocks. Beat that. #BlackoutAtSea`:`I put MV Nightjar on the rocks from the deck after ${clock(t)}. Can you do better? #BlackoutAtSea`):win?`I got MV Nightjar moving in ${clock(t)} with ${m} m to spare. Blackouts: ${bo}. Beat that. #BlackoutAtSea`:`I put MV Nightjar on the rocks after ${clock(t)}. Can you do better? #BlackoutAtSea`;
-setTimeout(()=>{sheet(`<h2>${win?(role==='deck'?'ANCHOR HOLDING':'SHE’S MOVING'):'CRUNCH.'}</h2><h1 style="font-size:24px">${rank}</h1><p>${text}</p><p style="color:#ffb23e">${best}</p><div class="btns"><button id="cp">Copy my score</button><button id="ag">Play again</button><button id="sw2">Try the other side</button></div><p id="r"></p>`);
+const text=role==='deck'?(win?`I anchored MV Nightjar in ${clock(t)}, ${m} m from the rocks. Beat that. Score: ${score}. #BlackoutAtSea`:`I put MV Nightjar on the rocks from the deck after ${clock(t)}. Can you do better? #BlackoutAtSea`):win?`I got MV Nightjar moving in ${clock(t)} with ${m} m to spare. Blackouts: ${bo}. Score: ${score}. Beat that. #BlackoutAtSea`:`I put MV Nightjar on the rocks after ${clock(t)}. Can you do better? #BlackoutAtSea`;
+setTimeout(()=>{sheet(`<h2>${win?(role==='deck'?'ANCHOR HOLDING':'SHE’S MOVING'):'CRUNCH.'}</h2><h1 style="font-size:24px">${rank}</h1><p style="font:800 34px ui-monospace,monospace;color:#ffd23e">${score} pts</p><p>${text}</p><p style="color:#ffb23e">${best}</p><div class="btns"><button id="cp">Copy my score</button><button id="ag">Play again</button><button id="sw2">Try the other side</button></div><p id="r"></p>`);
 $('cp').onclick=()=>navigator.clipboard.writeText(text).then(()=>$('r').textContent='Copied.',()=>$('r').textContent='Copy blocked. Select the text above.');$('ag').onclick=start;$('sw2').onclick=()=>{setRole(role==='deck'?'engine':'deck');start()}},win?1400:300)}
-function start(){initSound();alarmT=0;nagT=16;nagN=0;warned=0;P=role==='deck'?{x:250,y:360,a:0}:{x:600,y:170,a:0};flames=[];shake=0;step=0;t=0;dist=1500;bo=1;load=0;keys={};joy=null;mode='play';closeSheet();$('hud').hidden=false;engine();msg('Something is very wrong…');if(wf)wf.frequency.value=role==='deck'?450:2200;sfx.powerDown();sfx.bells();say(role==='deck'?'Deck officer! We have lost all power! Get on that radar!':'Engine room! We have lost everything! Get me power!')}
+function start(){initSound();alarmT=0;nagT=16;nagN=0;warned=0;P=role==='deck'?{x:250,y:360,a:0}:{x:600,y:170,a:0};flames=[];shake=0;step=0;t=0;dist=1500;bo=1;load=0;keys={};joy=null;mode='play';closeSheet();$('hud').hidden=false;engine();resetFun();msg('Something is very wrong…');if(wf)wf.frequency.value=role==='deck'?450:2200;sfx.powerDown();sfx.bells();say(role==='deck'?'Deck officer! We have lost all power! Get on that radar!':'Engine room! We have lost everything! Get me power!')}
 $('go').onclick=()=>{setRole('engine');start()};$('godeck').onclick=()=>{setRole('deck');start()};
 function update(dt){if(mode!=='play')return;t+=dt;dist-=dt*(role==='deck'?(step>=6?1:5):(step>=9?3:6));if(dist<=0){dist=0;finish(false);return}
 let moving=false;load=Math.max(0,load-28*dt);if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
 if($('sheet').style.display==='none'){let x=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),y=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
 if(joy&&Math.hypot(joy.dx,joy.dy)>8){x=joy.dx/40;y=joy.dy/40}const l=Math.hypot(x,y);if(l){if(l>1){x/=l;y/=l}P.a=Math.atan2(y,x);
-const wet=role==='engine'&&step<3&&P.x>640&&P.y>200&&P.y<600,sp=(wet?125:220)*dt;if(!hit(P.x+x*sp,P.y))P.x+=x*sp;if(!hit(P.x,P.y+y*sp))P.y+=y*sp;walk+=dt*12;moving=true}}
-soundTick(dt,moving);
+const wet=role==='engine'&&step<3&&P.x>640&&P.y>200&&P.y<600,sp=(wet?125:220)*(boost?1.6:1)*dt;if(!hit(P.x+x*sp,P.y))P.x+=x*sp;if(!hit(P.x,P.y+y*sp))P.y+=y*sp;walk+=dt*12;moving=true}}
+soundTick(dt,moving);funTick(dt);
 if(mini==='leak'){hold=holding?hold+dt/2.5:Math.max(0,hold-dt/3);$('pr').style.width=Math.min(100,hold*100)+'%';if(holding&&Math.random()<dt*8)beep(150+Math.random()*80,.05);if(hold>=1){closeSheet();advance({fire:'Fire out. Nice work.',lash:'Lashing tight.'}[STEPS[step][0]]||'Leak stopped.')}}
 else if(mini==='dg2'){if(holding){hold+=dt*.5;if(Math.random()<dt*14)beep(60+hold*90,.08,'sawtooth',.08);if(hold>=1){holding=false;hold=0;penalty('Overspeed trip!',6)}}else if(hold>0){if(hold>=.66&&hold<=.82){closeSheet();advance('DG2 running at 720 rpm.')}else{penalty('Stalled. Hold longer.',4);hold=0}}
 if(mini){$('pr').style.width=hold*100+'%';$('rv').textContent=Math.round(hold*1000)+' rpm'}}
@@ -243,15 +263,16 @@ const blink=Math.sin(now/200)>0;[[235,30],[640,30],[780,200],[360,700]].forEach(
 // guide
 if(mode==='play'&&step<STEPS.length){const[x,y]=AT[STEPS[step][0]],tx=(x-cx)*S,ty=(y-cy)*S;c.strokeStyle='#ffb23e';c.lineWidth=3;c.beginPath();c.arc(tx,ty,(20+Math.sin(now/180)*4)*S,0,7);c.stroke();
 if(Math.hypot(x-P.x,y-P.y)>75){const a=Math.atan2(y-P.y,x-P.x);c.save();c.translate(px+Math.cos(a)*48*S,py+Math.sin(a)*48*S);c.rotate(a);c.fillStyle='#ffb23e';c.beginPath();c.moveTo(14,0);c.lineTo(-6,-9);c.lineTo(-6,9);c.fill();c.restore()}}
+drawFun(cx,cy);
 if(joy){c.strokeStyle='#fff6';c.lineWidth=2;c.beginPath();c.arc(joy.x,joy.y,40,0,7);c.stroke();const l=Math.max(1,Math.hypot(joy.dx,joy.dy)/40);circle(joy.x+joy.dx/l,joy.y+joy.dy/l,16,'#fff8')}}
-function hud(){$('time').textContent=clock(t);$('dist').textContent=Math.round(dist)+' m';$('dist').style.color=dist<400?'#ff6b6b':'';$('bo').textContent=bo;
+function hud(){$('time').textContent=clock(t);$('dist').textContent=Math.round(dist)+' m';$('dist').style.color=dist<400?'#ff6b6b':'';$('bo').textContent=score;
 if(step<STEPS.length)$('goal').textContent=(step+1)+'/'+STEPS.length+'  '+STEPS[step][1];
 const L=$('load');L.style.display=role==='engine'&&step>=5&&step<9?'block':'none';L.firstChild.style.width=load+'%';L.firstChild.style.background=load>35?'#ff4d4d':'#43e08a';
 $('act').style.display=mode==='play'&&near()&&$('sheet').style.display==='none'?'block':'none'}
 function loop(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;if(wg&&mode!=='play')wg.gain.value=0;update(dt);draw(now);hud();requestAnimationFrame(loop)}
-window.claude?.hot?.snapshot(()=>({P,step,t,dist,bo,mode,role}));
+window.claude?.hot?.snapshot(()=>({P,step,t,dist,bo,mode,role,score,mugs,cat,called,callAt,lastJob}));
 addEventListener('pointerdown',()=>{if(mode==='play'&&!ac){initSound();engine()}});document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
-function boot(s){if(s&&s.mode==='play'){setRole(s.role||'engine');({P,step,t,dist,bo,mode}=s);$('sheet').style.display='none';$('hud').hidden=false}requestAnimationFrame(loop)}
+function boot(s){if(s&&s.mode==='play'){setRole(s.role||'engine');({P,step,t,dist,bo,mode,role,score=0,mugs=[],cat=cat,called=true,callAt=40,lastJob=0}=s);$('sheet').style.display='none';$('hud').hidden=false}requestAnimationFrame(loop)}
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 </script>
 </body>
