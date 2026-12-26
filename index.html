@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Blackout at Sea</title>
+<meta name="claude:search" content="A top-down browser game where you walk a ship's electrical officer around a dark engine room with a torch. You find panels, stop a water leak, start generators and pumps, and get the ship moving before it hits a reef. Works with keyboard or touch, with alarms and a shareable score.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#03070c;color:#dce7f3;font:15px/1.45 system-ui,sans-serif}
+button{font:700 15px ui-monospace,Menlo,monospace;color:#dce7f3;background:#16263a;border:2px solid #3a5578;border-radius:10px;padding:12px 14px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+button:focus-visible{outline:3px solid #ffb23e}button.done{border-color:#43e08a;color:#43e08a}button:disabled{opacity:.45}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+canvas#game{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;left:8px;right:8px;top:8px;pointer-events:none;font-family:ui-monospace,Menlo,monospace}
+#stats{display:flex;gap:6px}.g{flex:1;background:#0b1420dd;border:1px solid #23344a;border-radius:8px;padding:3px 8px;font-size:10px;color:#8398b0}.g b{display:block;font-size:16px;color:#dce7f3}
+#goal{margin-top:6px;background:#1d1608e6;border:1px solid #ffb23e;border-radius:8px;padding:6px 10px;color:#ffd99a;font-size:13px}
+#msg{margin-top:6px;text-align:center;font-size:13px;text-shadow:0 0 4px #000,0 0 4px #000;min-height:20px}
+#load{display:none;margin-top:4px;height:10px;background:#000;border:1px solid #23344a}#load i{display:block;height:100%}
+#act{position:fixed;right:16px;bottom:20px;width:92px;height:92px;border-radius:50%;border-color:#ffb23e;background:#3a2a0ccc;display:none}
+#mute{position:fixed;left:8px;bottom:8px;font-size:11px;padding:6px 9px}
+.sheet{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:#000a;z-index:3}
+.card{width:100%;max-width:400px;max-height:100%;overflow:auto;background:#0d1622;border:1px solid #3a5578;border-radius:14px;padding:18px}
+.card h1{font:800 32px/1.1 ui-monospace,Menlo,monospace;color:#ffb23e}.card h2{font:700 17px ui-monospace,Menlo,monospace;color:#ffb23e;margin-bottom:6px}
+.card p{margin-top:8px}.btns{display:grid;gap:8px;margin-top:12px}
+.bar{position:relative;height:18px;background:#000;border:1px solid #23344a;margin-top:10px}.bar i{display:block;height:100%;width:0;background:#43e08a}
+.card canvas{display:block;margin:8px auto}
+</style>
+<canvas id="game" aria-label="Engine room, seen from above"></canvas>
+<div id="hud" hidden>
+<div id="stats"><div class="g">TIME<b id="time">0:00</b></div><div class="g">ROCKS<b id="dist"></b></div><div class="g">BLACKOUTS<b id="bo">1</b></div></div>
+<div id="goal"></div><div id="load"><i></i></div><div id="msg" aria-live="polite"></div>
+</div>
+<button id="act">USE</button>
+<button id="mute">Sound: on</button>
+<div class="sheet" id="sheet"><div class="card" id="card">
+<h1>BLACKOUT<br>AT SEA</h1>
+<p>02:07. <b>MV Nightjar</b> is dark and drifting towards a reef. You are the electrical officer.</p>
+<p><b>Move:</b> drag anywhere, or WASD / arrow keys.<br><b>Use:</b> the round button, or E / Space.<br>Follow the amber arrow.</p>
+<div class="btns"><button id="go">Grab your torch</button></div>
+<p style="font-size:12px;color:#8398b0">Invented ship, simplified steps. Not a real operating procedure.</p>
+</div></div>
+<script>
+const $=i=>document.getElementById(i),cv=$('game'),c=cv.getContext('2d'),dk=document.createElement('canvas'),d=dk.getContext('2d');
+const W=1000,H=720;
+// machines: x,y,w,h,label,colour
+const BOX=[[40,40,190,80,'EMERGENCY GEN','#7a3b32'],[390,40,230,65,'MAIN SWITCHBOARD','#3d5066'],[800,40,160,75,'ALARM PANEL','#4a4257'],
+[70,250,230,110,'DIESEL GEN 1','#2f5d50'],[70,470,230,110,'DIESEL GEN 2','#2f5d50'],[410,250,200,330,'MAIN ENGINE','#46566b'],
+[750,240,90,70,'SEA W. PUMP','#1f5f86'],[750,370,90,70,'FRESH W. PUMP','#2d7f8c'],[750,500,90,70,'LUBE OIL PUMP','#8a6a24'],[750,630,90,60,'FUEL PUMP','#8a4a24'],[900,330,60,150,'SEA STRAINER','#59636e']];
+// use points
+const AT={alarm:[880,140],emg:[135,145],leak:[875,405],dg2:[325,525],msb:[505,130],sw:[725,275],fw:[725,405],lo:[725,535],fuel:[725,660],me:[510,605],ext:[335,80],fire:[325,305]};
+const STEPS=[['alarm','Read the ALARM PANEL'],['emg','Start the EMERGENCY GENERATOR'],['leak','Stop the leak at the SEA STRAINER'],['dg2','Start DIESEL GEN 2'],['msb','Close DG2 breaker at the SWITCHBOARD'],['sw','Start the SEA WATER pump'],['fw','Start the FRESH WATER pump'],['lo','Start the LUBE OIL pump'],['fuel','Start the FUEL pump'],['msb','Synchronise DG1 at the SWITCHBOARD'],['ext','FIRE! Grab the EXTINGUISHER'],['fire','Put out the fire at DIESEL GEN 1'],['me','Restart the MAIN ENGINE']];
+const RADIO={1:'BRIDGE: “Engine room, we have no steering!”',3:'CHIEF: “Good. Now get me DG2.”',5:'BRIDGE: “Rocks on radar. Hurry.”',9:'CHIEF: “Nearly there. Do not rush the sync.”',10:'3rd ENG: “FIRE! Fuel leak on DG1!”',12:'BRIDGE: “We need that engine NOW!”'};
+let shake=0,flames=[];
+let P={x:600,y:170,a:0},step=0,t=0,dist=1500,bo=1,mode='title',keys={},joy=null,load=0,hold=0,holding=false,mini=null,vw=0,vh=0,S=1,walk=0,last=0,sound=true,ac,hum,drops=[],msgT=0,tickB=0;
+function beep(f,len=.15,type='square',v=.04){if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}
+function engine(){if(!ac)return;if(!hum){const o=ac.createOscillator(),g=ac.createGain(),l=ac.createBiquadFilter();o.type='sawtooth';l.type='lowpass';l.frequency.value=150;o.connect(l).connect(g).connect(ac.destination);o.start();hum={o,g}}
+const on=sound&&(mode==='play'||mode==='win'),[f,v]=mode==='win'?[34,.14]:step>=4?[62,.07]:step>=2?[48,.04]:[1,0];hum.o.frequency.value=f;hum.g.gain.value=on?v:0}
+$('mute').onclick=e=>{sound=!sound;e.target.textContent='Sound: '+(sound?'on':'off');engine()};
+function size(){const r=devicePixelRatio||1;vw=innerWidth;vh=innerHeight;for(const k of[cv,dk]){k.width=vw*r;k.height=vh*r}c.setTransform(r,0,0,r,0,0);d.setTransform(r,0,0,r,0,0);S=Math.max(.55,Math.min(vw,vh)/480)}
+addEventListener('resize',size);size();
+const msg=(m,col)=>{$('msg').textContent=m;$('msg').style.color=col||'#dce7f3';msgT=3.5};
+const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function penalty(m,s){t+=s;dist-=s*3;msg(m+' (+'+s+'s)','#ff6b6b');beep(110,.5,'sawtooth',.1)}
+function buzz(p){try{navigator.vibrate?.(p)}catch(e){}}
+function blackout(m){bo++;shake=.8;buzz([200,80,200]);step=3;load=0;closeSheet();penalty('BLACKOUT! '+m+' Restart DG2.',12);beep(60,1,'sawtooth',.18);engine()}
+function advance(m){step++;msg(m,'#43e08a');beep(523,.12);setTimeout(()=>beep(784,.25),110);engine();if(step>=STEPS.length)finish(true);else if(RADIO[step]){const n=step;setTimeout(()=>{if(mode==='play'&&step===n){msg(RADIO[n],'#8fd0ff');msgT=5;beep(1200,.06);if(n===10){shake=.6;buzz(400)}}},1100)}}
+function sheet(html){keys={};joy=null;$('card').innerHTML=html;$('sheet').style.display='flex'}
+function closeSheet(){mini=null;holding=false;$('sheet').style.display='none'}
+const head=(h,p)=>`<h2>${h}</h2><p>${p}</p>`,leave='<button id="x">Step back</button>';
+function wireLeave(){const x=$('x');if(x)x.onclick=closeSheet}
+function sequence(title,text,items,order,done){sheet(head(title,text)+`<div class="btns">${items.map((s,i)=>`<button data-i="${i}">${s}</button>`).join('')}${leave}</div>`);let n=0;
+$('card').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{if(+b.dataset.i!==order[n]){penalty('Wrong order.',6);b.textContent+=' ✗';setTimeout(()=>b.textContent=items[b.dataset.i],600);return}b.className='done';b.disabled=true;beep(300+n*120);if(++n===order.length){closeSheet();advance(done)}});wireLeave()}
+function holdButton(el){el.onpointerdown=e=>{holding=true;try{el.setPointerCapture(e.pointerId)}catch(_){}};el.onpointerup=el.onpointercancel=()=>holding=false;el.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();holding=true}};el.onkeyup=()=>holding=false}
+const OPEN={
+alarm(){sheet(head('ALARM PANEL','02:06:41 DG1 cooling water temp HIGH<br>02:06:58 DG1 TRIPPED<br>02:07:00 Emergency gen failed to auto-start<br>02:07:12 Sea strainer space: WATER LEAK')+head('','Sticky note: “DG1 strainer chokes. Use DG2. — 3rd Eng”')+'<div class="btns"><button id="ok">Got it</button></div>');$('ok').onclick=()=>{closeSheet();advance('Get emergency power first.')}},
+emg(){sequence('EMERGENCY GENERATOR','Stencil: “Mode, then fuel, then start. Breaker LAST.”',['Close breaker','Open fuel valve','Press START','Selector to MANUAL'],[3,1,2,0],'Emergency lights on!')},
+leak(){sheet(head('SEA STRAINER','Water is pouring out. Hold the wheel until the valve is shut.')+'<div class="bar"><i id="pr"></i></div><div class="btns"><button id="h">HOLD to turn the valve</button>'+leave+'</div>');hold=0;mini='leak';holdButton($('h'));wireLeave()},
+dg2(){sheet(head('DIESEL GEN 2','Hold the start lever. Let go when the needle is in the amber box (720 rpm).')+'<div class="bar"><i id="pr"></i><span style="position:absolute;left:66%;width:16%;top:0;bottom:0;border:2px solid #ffb23e"></span></div><p id="rv">0 rpm</p><div class="btns"><button id="h">HOLD to start</button>'+leave+'</div>');hold=0;mini='dg2';holdButton($('h'));wireLeave()},
+msb(){if(step===4){sheet(head('SWITCHBOARD','Board is dead. DG2 is at speed.')+'<div class="btns"><button id="ok">CLOSE DG2 BREAKER</button></div>');$('ok').onclick=()=>{closeSheet();advance('Power on the board. Now the pumps, one at a time.')};return}
+sheet(head('SYNCHROSCOPE','Get the needle turning slowly clockwise. Close the breaker at 12 o’clock.')+'<canvas id="sc" width="170" height="170"></canvas><p id="sp" style="text-align:center"></p><div class="btns"><button id="lo">Governor −</button><button id="hi">Governor +</button><button id="cl">CLOSE BREAKER</button>'+leave+'</div>');
+mini={ang:200,sp:2.4};$('lo').onclick=()=>mini.sp-=.6;$('hi').onclick=()=>mini.sp+=.6;$('cl').onclick=()=>{const off=Math.min(mini.ang,360-mini.ang);if(mini.sp>0&&mini.sp<=1.5&&off<=22){closeSheet();advance('In sync! Both generators on.')}else blackout('Breaker closed out of phase.')};wireLeave()},
+ext(){advance('Extinguisher in hand. Run!')},
+fire(){sheet(head('FIRE ON DG1','Aim at the base and hold. Let go and it grows back.')+'<div class="bar"><i id="pr"></i></div><div class="btns"><button id="h">HOLD to spray</button>'+leave+'</div>');hold=0;mini='leak';holdButton($('h'));wireLeave()},
+pump(){if(load>35){blackout('Motor started while the load was still high.');return}load=100;advance('Pump running. Watch the load settle.')},
+me(){sequence('MAIN ENGINE','“Air before fuel. Tell the bridge last.”',['Fuel on, START','Report “Engine ready”','Air kick (no fuel)'],[2,0,1],'She lives!')}};
+function near(){if(step>=STEPS.length)return false;const [x,y]=AT[STEPS[step][0]];return Math.hypot(P.x-x,P.y-y)<55}
+function use(){if(mode!=='play'||$('sheet').style.display!=='none')return;if(!near()){msg('Nothing to do here. Follow the arrow.');return}const k=STEPS[step][0];(['sw','fw','lo','fuel'].includes(k)?OPEN.pump:OPEN[k])()}
+$('act').onpointerdown=e=>{e.preventDefault();use()};$('act').onclick=e=>{if(!e.detail)use()};
+addEventListener('keydown',e=>{if($('sheet').style.display!=='none')return;const k=e.key.toLowerCase();keys[k]=1;if(k==='e'||k===' '){e.preventDefault();use()}if(k.startsWith('arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);addEventListener('blur',()=>{keys={};joy=null;holding=false});
+cv.onpointerdown=e=>{joy={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};try{cv.setPointerCapture(e.pointerId)}catch(_){}};
+cv.onpointermove=e=>{if(joy&&joy.id===e.pointerId){joy.dx=e.clientX-joy.x;joy.dy=e.clientY-joy.y}};
+cv.onpointerup=cv.onpointercancel=e=>{if(joy&&joy.id===e.pointerId)joy=null};
+const hit=(x,y)=>x<22||y<22||x>W-22||y>H-22||BOX.some(b=>x>b[0]-13&&x<b[0]+b[2]+13&&y>b[1]-13&&y<b[1]+b[3]+13);
+function finish(win){mode=win?'win':'lost';closeSheet();engine();const m=Math.max(0,Math.round(dist));
+const rank=!win?'Part of the reef now':bo===1&&m>500?'Legend of the engine room':m>250?'Solid officer':'Survived. Barely.';
+let best='';if(win)try{const o=+localStorage.getItem('bas-best')||0;if(!o||t<o){localStorage.setItem('bas-best',t);best=o?'New personal best!':''}else best='Your best: '+clock(o)}catch(e){}
+const text=win?`I got MV Nightjar moving in ${clock(t)} with ${m} m to spare. Blackouts: ${bo}. Beat that. #BlackoutAtSea`:`I put MV Nightjar on the rocks after ${clock(t)}. Can you do better? #BlackoutAtSea`;
+setTimeout(()=>{sheet(`<h2>${win?'SHE’S MOVING':'CRUNCH.'}</h2><h1 style="font-size:24px">${rank}</h1><p>${text}</p><p style="color:#ffb23e">${best}</p><div class="btns"><button id="cp">Copy my score</button><button id="ag">Play again</button></div><p id="r"></p>`);
+$('cp').onclick=()=>navigator.clipboard.writeText(text).then(()=>$('r').textContent='Copied.',()=>$('r').textContent='Copy blocked. Select the text above.');$('ag').onclick=start},win?1400:300)}
+function start(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}P={x:600,y:170,a:0};flames=[];shake=0;step=0;t=0;dist=1500;bo=1;load=0;keys={};joy=null;mode='play';closeSheet();$('hud').hidden=false;engine();msg('Something is very wrong…')}
+$('go').onclick=start;
+function update(dt){if(mode!=='play')return;t+=dt;dist-=dt*(step>=9?3:6);if(dist<=0){dist=0;finish(false);return}
+if(step<2&&(tickB+=dt)>2.5){tickB=0;beep(880,.25)}
+load=Math.max(0,load-28*dt);if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
+if($('sheet').style.display==='none'){let x=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),y=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+if(joy&&Math.hypot(joy.dx,joy.dy)>8){x=joy.dx/40;y=joy.dy/40}const l=Math.hypot(x,y);if(l){if(l>1){x/=l;y/=l}P.a=Math.atan2(y,x);
+const wet=step<3&&P.x>640&&P.y>200&&P.y<600,sp=(wet?125:220)*dt;if(!hit(P.x+x*sp,P.y))P.x+=x*sp;if(!hit(P.x,P.y+y*sp))P.y+=y*sp;walk+=dt*12}}
+if(mini==='leak'){hold=holding?hold+dt/2.5:Math.max(0,hold-dt/3);$('pr').style.width=Math.min(100,hold*100)+'%';if(holding&&Math.random()<dt*8)beep(150+Math.random()*80,.05);if(hold>=1){closeSheet();advance(STEPS[step][0]==='fire'?'Fire out. Nice work.':'Leak stopped.')}}
+else if(mini==='dg2'){if(holding){hold+=dt*.5;if(Math.random()<dt*14)beep(60+hold*90,.08,'sawtooth',.08);if(hold>=1){holding=false;hold=0;penalty('Overspeed trip!',6)}}else if(hold>0){if(hold>=.66&&hold<=.82){closeSheet();advance('DG2 running at 720 rpm.')}else{penalty('Stalled. Hold longer.',4);hold=0}}
+if(mini){$('pr').style.width=hold*100+'%';$('rv').textContent=Math.round(hold*1000)+' rpm'}}
+else if(mini){mini.ang=(mini.ang+mini.sp*dt*33+360)%360;const k=$('sc').getContext('2d');k.clearRect(0,0,170,170);k.fillStyle='#e9e4d3';k.beginPath();k.arc(85,85,82,0,7);k.fill();k.fillStyle='#2b8a57';k.fillRect(80,6,10,22);const a=mini.ang*Math.PI/180;k.strokeStyle='#c0262c';k.lineWidth=5;k.beginPath();k.moveTo(85,85);k.lineTo(85+Math.sin(a)*64,85-Math.cos(a)*64);k.stroke();$('sp').textContent=Math.abs(mini.sp)<.05?'Stopped':(mini.sp>0?'Clockwise':'Anticlockwise')+(Math.abs(mini.sp)>1.5?' — too fast':' — slow')}}
+function rect(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h)}
+function circle(x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+function draw(now){const vwW=vw/S,vhW=vh/S,cam=(p,v,max,top)=>v>=max+top?(max-v)/2-top/2:Math.max(-top,Math.min(max-v+110,p-v/2)),cx=cam(P.x,vwW,W,0),cy=cam(P.y,vhW,H,130/S);
+rect(0,0,vw,vh,'#05090f');c.save();if(shake>0){shake-=.016;c.translate((Math.random()-.5)*14*shake,(Math.random()-.5)*14*shake)}c.scale(S,S);c.translate(-cx,-cy);
+rect(0,0,W,H,'#2a333d');c.strokeStyle='#343f4b';c.lineWidth=1;for(let x=0;x<=W;x+=40){c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke()}for(let y=0;y<=H;y+=40){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke()}
+c.strokeStyle='#7d8a98';c.lineWidth=12;c.strokeRect(6,6,W-12,H-12);
+// pipes and yellow walkway
+c.strokeStyle='#8d7b2b';c.lineWidth=4;c.setLineDash([16,10]);c.strokeRect(345,180,330,455);c.setLineDash([]);
+c.strokeStyle='#1f5f86';c.lineWidth=9;c.beginPath();c.moveTo(930,330);c.lineTo(930,275);c.lineTo(840,275);c.moveTo(930,480);c.lineTo(930,710);c.stroke();
+if(step<3){const g=25+Math.sin(now/300)*5;c.fillStyle='rgba(60,140,210,.35)';c.beginPath();c.ellipse(875,405,90+g,150,0,0,7);c.fill()}
+const spin=step>=4?now/120:0;
+BOX.forEach((b,i)=>{const[x,y,w,h,name,col]=b;rect(x+6,y+8,w,h,'#0006');rect(x,y,w,h,col);c.strokeStyle='#ffffff33';c.lineWidth=2;c.strokeRect(x+4,y+4,w-8,h-8);
+if(i===3||i===4){for(let k=0;k<6;k++)circle(x+22+k*26,y+30,9,'#0005');const on=i===4?step>=4:step>=10;circle(x+w-34,y+h/2+14,26,'#1a2129');c.strokeStyle='#aab';c.lineWidth=4;const a=on?now/80:0;c.beginPath();c.moveTo(x+w-34-Math.cos(a)*22,y+h/2+14-Math.sin(a)*22);c.lineTo(x+w-34+Math.cos(a)*22,y+h/2+14+Math.sin(a)*22);c.stroke()}
+if(i===5)for(let k=0;k<5;k++){const o=mode==='win'?Math.sin(now/90+k*1.3)*7:0;circle(x+w/2,y+40+k*62,24,'#2b3848');circle(x+w/2,y+40+k*62+o,14,'#8595a8')}
+if(i>=6&&i<=9){const on=step>i-1;circle(x+25,y+h/2,17,'#1a2129');for(let k=0;k<3;k++){const a=(on?spin:0)+k*2.09;c.strokeStyle='#cdd';c.lineWidth=4;c.beginPath();c.moveTo(x+25,y+h/2);c.lineTo(x+25+Math.cos(a)*14,y+h/2+Math.sin(a)*14);c.stroke()}}
+if(i===1)for(let k=0;k<9;k++){rect(x+10+k*24,y+34,18,22,'#1a2533');circle(x+19+k*24,y+40,3,step>=5?'#43e08a':'#553')}
+c.fillStyle='#fff';c.font='bold 11px ui-monospace,monospace';c.textAlign='center';c.fillText(name,x+w/2,i===5?y+h-8:y+18)});
+// leak spray
+if(step<3){if(mode!=='title'&&drops.length<90)for(let k=0;k<3;k++)drops.push({x:905,y:405,vx:-60-Math.random()*150,vy:(Math.random()-.5)*190,l:.7});}
+drops=drops.filter(p=>(p.l-=.016)>0);drops.forEach(p=>{p.x+=p.vx*.016;p.y+=p.vy*.016;circle(p.x,p.y,3,'#9fd4ff')});
+// extinguisher
+if(step<11){rect(326,30,18,34,'#d8262c');rect(331,22,8,9,'#222')}
+// officer
+c.save();c.translate(P.x,P.y);c.rotate(P.a);const sw=Math.sin(walk)*7;rect(-4+sw,-13,12,7,'#111');rect(-4-sw,6,12,7,'#111');c.fillStyle='#e8622c';c.beginPath();c.ellipse(0,0,11,16,0,0,7);c.fill();rect(-2,-15,4,30,'#f5f5c8');rect(8,9,13,6,'#222');circle(1,0,9,'#ffd23e');c.restore();
+c.restore();
+// darkness + torch
+const dark=mode==='win'?0:mode==='title'?.9:step<2?.95:step<5?.74:.45,px=(P.x-cx)*S,py=(P.y-cy)*S;
+d.globalCompositeOperation='source-over';d.clearRect(0,0,vw,vh);d.fillStyle=`rgba(1,4,10,${dark})`;d.fillRect(0,0,vw,vh);d.globalCompositeOperation='destination-out';
+let g=d.createRadialGradient(px,py,5,px,py,75*S);g.addColorStop(0,'#000');g.addColorStop(1,'transparent');d.fillStyle=g;d.beginPath();d.arc(px,py,75*S,0,7);d.fill();
+g=d.createRadialGradient(px,py,20,px,py,290*S);g.addColorStop(0,'#000');g.addColorStop(.65,'rgba(0,0,0,.9)');g.addColorStop(1,'transparent');d.fillStyle=g;d.beginPath();d.moveTo(px,py);d.arc(px,py,290*S,P.a-.55,P.a+.55);d.fill();
+c.drawImage(dk,0,0,vw,vh);
+// fire glows through the dark
+if(mode==='play'&&(step===10||step===11)&&flames.length<70)flames.push({x:285+Math.random()*30,y:290+Math.random()*40,l:1});
+flames=flames.filter(f=>(f.l-=.035)>0);flames.forEach(f=>{f.y-=1.1;f.x+=Math.random()*2-1;circle((f.x-cx)*S,(f.y-cy)*S,11*f.l*S,f.l>.6?'rgba(255,220,90,.8)':'rgba(255,90,30,.65)')});
+// alarm wash
+if(mode==='play'&&step<5&&Math.sin(now/260)>0)rect(0,0,vw,vh,'rgba(255,30,30,.09)');
+const blink=Math.sin(now/200)>0;[[235,30],[640,30],[780,200],[360,700]].forEach(([x,y])=>{if(mode!=='win'&&step<5)circle((x-cx)*S,(y-cy)*S,6*S,blink?'#ff3b3b':'#611')});
+// guide
+if(mode==='play'&&step<STEPS.length){const[x,y]=AT[STEPS[step][0]],tx=(x-cx)*S,ty=(y-cy)*S;c.strokeStyle='#ffb23e';c.lineWidth=3;c.beginPath();c.arc(tx,ty,(20+Math.sin(now/180)*4)*S,0,7);c.stroke();
+if(Math.hypot(x-P.x,y-P.y)>75){const a=Math.atan2(y-P.y,x-P.x);c.save();c.translate(px+Math.cos(a)*48*S,py+Math.sin(a)*48*S);c.rotate(a);c.fillStyle='#ffb23e';c.beginPath();c.moveTo(14,0);c.lineTo(-6,-9);c.lineTo(-6,9);c.fill();c.restore()}}
+if(joy){c.strokeStyle='#fff6';c.lineWidth=2;c.beginPath();c.arc(joy.x,joy.y,40,0,7);c.stroke();const l=Math.max(1,Math.hypot(joy.dx,joy.dy)/40);circle(joy.x+joy.dx/l,joy.y+joy.dy/l,16,'#fff8')}}
+function hud(){$('time').textContent=clock(t);$('dist').textContent=Math.round(dist)+' m';$('dist').style.color=dist<400?'#ff6b6b':'';$('bo').textContent=bo;
+if(step<STEPS.length)$('goal').textContent=(step+1)+'/'+STEPS.length+'  '+STEPS[step][1];
+const L=$('load');L.style.display=step>=5&&step<9?'block':'none';L.firstChild.style.width=load+'%';L.firstChild.style.background=load>35?'#ff4d4d':'#43e08a';
+$('act').style.display=mode==='play'&&near()&&$('sheet').style.display==='none'?'block':'none'}
+function loop(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;update(dt);draw(now);hud();requestAnimationFrame(loop)}
+window.claude?.hot?.snapshot(()=>({P,step,t,dist,bo,mode}));
+function boot(s){if(s&&s.mode==='play'){({P,step,t,dist,bo,mode}=s);$('sheet').style.display='none';$('hud').hidden=false}requestAnimationFrame(loop)}
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+</script>
+</body>
+</html>
