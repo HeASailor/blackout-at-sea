@@ -82,6 +82,7 @@ bang(){hiss(1800,.7,.7);sweep(160,30,.6,.3,'square')},
 bells(){for(let i=0;i<10;i++)sweep(i%2?1050:1400,i%2?1040:1390,.09,.07,'square',i*.1)},
 horn(){for(const f of[92,116,138]){sweep(f,f,1.6,.12,'sawtooth',.3);sweep(f,f,2,.12,'sawtooth',2.2)}},
 crash(){hiss(400,2.2,.8);sweep(90,25,2,.3,'sawtooth');hiss(3000,.6,.3,'highpass',.25)},
+pa(){for(const[f,w]of[[784,0],[622,.45]]){sweep(f,f,.7,.2,'sine',w);sweep(f*2,f*2,.5,.04,'sine',w)}hiss(1500,.12,.25,'bandpass',1.1);hiss(2400,5,.025,'bandpass',1.15);hiss(1500,.1,.2,'bandpass',6.2)},
 radio(){hiss(2500,.18,.12,'bandpass');beep(1200,.07);hiss(2500,.1,.1,'bandpass',.25)}};
 function soundTick(dt,moving){if(!ac)return;const live=mode==='play';
 let wv=0;if(live&&step<3)wv=Math.max(.02,.22-Math.hypot(P.x-875,P.y-405)/3000);wg.gain.value=wv;
@@ -104,7 +105,7 @@ const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 function penalty(m,s){t+=s;dist-=s*3;msg(m+' (+'+s+'s)','#ff6b6b');beep(110,.5,'sawtooth',.1)}
 function buzz(p){try{navigator.vibrate?.(p)}catch(e){}}
 function blackout(m){nagT=18;setTimeout(()=>say('What did you DO down there?! We are black again!'),700);sfx.bang();sfx.powerDown();setTimeout(()=>sfx.bells(),500);alarmT=1.2;bo++;shake=.8;buzz([200,80,200]);step=3;load=0;closeSheet();penalty('BLACKOUT! '+m+' Restart DG2.',12);engine()}
-function advance(m){const k=STEPS[step][0];step++;if(k==='emg'||k==='dg2')sfx.genStart();else if(['sw','fw','lo','fuel'].includes(k)){sfx.clunk();sfx.pump()}else if(k==='msb'){sfx.clunk();if(step>9)sfx.genStart()}else if(k==='me'){sfx.genStart();setTimeout(sfx.horn,900)}else if(k==='leak')sfx.clunk();msg(m,'#43e08a');beep(523,.12);setTimeout(()=>beep(784,.25),110);engine();if(step>=STEPS.length)finish(true);else if(RADIO[step]){const n=step;setTimeout(()=>{if(mode==='play'&&step===n){msg(RADIO[n],'#8fd0ff');msgT=5;sfx.radio();if(n===10){nagT=18;say('Fire in the engine room! Get it out, NOW!')}else if(n===5){nagT=18;say('Good, lights are back. Now give me my pumps!')}if(n===10){shake=.6;buzz(400)}}},1100)}}
+function advance(m){const k=STEPS[step][0];step++;if(k==='emg'){nagT=22;setTimeout(()=>{if(mode!=='play')return;sfx.pa();setTimeout(()=>{if(mode==='play')say('Engine room, this is the Captain. Emergency generator is up. What is your status?')},1200)},2600)}if(k==='emg'||k==='dg2')sfx.genStart();else if(['sw','fw','lo','fuel'].includes(k)){sfx.clunk();sfx.pump()}else if(k==='msb'){sfx.clunk();if(step>9)sfx.genStart()}else if(k==='me'){sfx.genStart();setTimeout(sfx.horn,900)}else if(k==='leak')sfx.clunk();msg(m,'#43e08a');beep(523,.12);setTimeout(()=>beep(784,.25),110);engine();if(step>=STEPS.length)finish(true);else if(RADIO[step]){const n=step;setTimeout(()=>{if(mode==='play'&&step===n){msg(RADIO[n],'#8fd0ff');msgT=5;sfx.radio();if(n===10){nagT=18;say('Fire in the engine room! Get it out, NOW!')}else if(n===5){nagT=18;say('Good, lights are back. Now give me my pumps!')}if(n===10){shake=.6;buzz(400)}}},1100)}}
 function sheet(html){keys={};joy=null;$('card').innerHTML=html;$('sheet').style.display='flex'}
 function closeSheet(){mini=null;holding=false;$('sheet').style.display='none'}
 const head=(h,p)=>`<h2>${h}</h2><p>${p}</p>`,leave='<button id="x">Step back</button>';
