@@ -42,6 +42,7 @@ canvas#game{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 <p>02:07. <b>MV Nightjar</b> is dark and drifting towards a reef. You are the electrical officer.</p>
 <p><b>Move:</b> drag anywhere, or WASD / arrow keys.<br><b>Use:</b> the round button, or E / Space.<br>Follow the amber arrow.</p>
 <div class="btns"><button id="go">Grab your torch</button></div>
+<p style="font-size:12px;color:#ffd99a">🔊 Turn your volume up.</p>
 <p style="font-size:12px;color:#8398b0">Invented ship, simplified steps. Not a real operating procedure.</p>
 </div></div>
 <script>
@@ -60,7 +61,7 @@ let P={x:600,y:170,a:0},step=0,t=0,dist=1500,bo=1,mode='title',keys={},joy=null,
 function beep(f,len=.15,type='square',v=.04){if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(out);o.start();o.stop(ac.currentTime+len)}
 // ---- sound effects, all synthesised ----
 let out,noise,water,wg,alarmT=0,alarmN=0,stepT=0,fireT=0;
-function initSound(){try{if(!ac){ac=new AudioContext();const comp=ac.createDynamicsCompressor();comp.connect(ac.destination);out=ac.createGain();out.gain.value=sound?1:0;out.connect(comp);
+function initSound(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}try{if(!ac){ac=new AudioContext();const comp=ac.createDynamicsCompressor();comp.connect(ac.destination);out=ac.createGain();out.gain.value=sound?1:0;out.connect(comp);
 noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const a=noise.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
 water=ac.createBufferSource();water.buffer=noise;water.loop=true;const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=2200;f.Q.value=.6;wg=ac.createGain();wg.gain.value=0;water.connect(f).connect(wg).connect(out);water.start()}ac.resume()}catch(e){ac=null}}
 function hiss(freq,len,v,type='lowpass',when=0){if(!sound||!ac)return;const t0=ac.currentTime+when,n=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();n.buffer=noise;n.loop=true;f.type=type;f.frequency.value=freq;g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+len);n.connect(f).connect(g).connect(out);n.start(t0);n.stop(t0+len)}
@@ -79,7 +80,9 @@ function soundTick(dt,moving){if(!ac)return;const live=mode==='play';
 let wv=0;if(live&&step<3)wv=Math.max(.02,.22-Math.hypot(P.x-875,P.y-405)/3000);wg.gain.value=wv;
 if(!live)return;
 // klaxon while there is no main power, faster and louder before emergency power
-if(step<5&&(alarmT-=dt)<=0){const loud=step<2?.09:.04;alarmN++;sweep(620,880,.45,loud,'square');if(step<2&&alarmN%3===0)sfx.bells();alarmT=step<2?.8:2.2}
+if(step<5&&(alarmT-=dt)<=0){const early=step<2,v=early?.3:.16;
+for(let i=0;i<(early?4:2);i++)sweep(i%2?660:960,i%2?650:950,.24,v,'square',i*.26);
+if(early&&++alarmN%3===0)sfx.bells();alarmT=early?1.15:1.6}
 if((step===10||step===11)){if((fireT-=dt)<=0){hiss(1500+Math.random()*3000,.04+Math.random()*.08,.18,'highpass');fireT=.03+Math.random()*.12}if((alarmT-=step>=5?dt:0)<=0){sfx.bells();alarmT=1.6}}
 if(moving&&(stepT-=dt)<=0){hiss(step<3&&P.x>640?2600:380,.07,.14);stepT=.32}
 if(holding&&mini==='leak'&&STEPS[step][0]==='fire'&&Math.random()<dt*14)hiss(3500,.15,.18,'highpass')}
@@ -128,7 +131,7 @@ let best='';if(win)try{const o=+localStorage.getItem('bas-best')||0;if(!o||t<o){
 const text=win?`I got MV Nightjar moving in ${clock(t)} with ${m} m to spare. Blackouts: ${bo}. Beat that. #BlackoutAtSea`:`I put MV Nightjar on the rocks after ${clock(t)}. Can you do better? #BlackoutAtSea`;
 setTimeout(()=>{sheet(`<h2>${win?'SHE’S MOVING':'CRUNCH.'}</h2><h1 style="font-size:24px">${rank}</h1><p>${text}</p><p style="color:#ffb23e">${best}</p><div class="btns"><button id="cp">Copy my score</button><button id="ag">Play again</button></div><p id="r"></p>`);
 $('cp').onclick=()=>navigator.clipboard.writeText(text).then(()=>$('r').textContent='Copied.',()=>$('r').textContent='Copy blocked. Select the text above.');$('ag').onclick=start},win?1400:300)}
-function start(){initSound();alarmT=0;P={x:600,y:170,a:0};flames=[];shake=0;step=0;t=0;dist=1500;bo=1;load=0;keys={};joy=null;mode='play';closeSheet();$('hud').hidden=false;engine();msg('Something is very wrong…');sfx.powerDown()}
+function start(){initSound();alarmT=0;P={x:600,y:170,a:0};flames=[];shake=0;step=0;t=0;dist=1500;bo=1;load=0;keys={};joy=null;mode='play';closeSheet();$('hud').hidden=false;engine();msg('Something is very wrong…');sfx.powerDown();sfx.bells()}
 $('go').onclick=start;
 function update(dt){if(mode!=='play')return;t+=dt;dist-=dt*(step>=9?3:6);if(dist<=0){dist=0;finish(false);return}
 let moving=false;load=Math.max(0,load-28*dt);if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
