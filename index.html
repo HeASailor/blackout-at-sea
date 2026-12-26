@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Blackout at Sea</title>
-<meta name="claude:search" content="A top-down browser game where you walk a ship's electrical officer around a dark engine room with a torch. You find panels, stop a water leak, start generators and pumps, and get the ship moving before it hits a reef. Works with keyboard or touch, with alarms and a shareable score.">
+<meta name="claude:search" content="A top-down browser game where you walk a ship engineer around a dark engine room with a torch. You find panels, stop a water leak, start generators and pumps, and get the ship moving before it hits a reef. Works with keyboard or touch, with alarms and a shareable score.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:#03070c;color:#dce7f3;font:15px/1.45 system-ui,sans-serif}
@@ -40,7 +40,7 @@ canvas#game{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 <button id="mute">Sound: on</button>
 <div class="sheet" id="sheet"><div class="card" id="card">
 <h1>BLACKOUT<br>AT SEA</h1>
-<p>02:07. <b>MV Nightjar</b> is dark and drifting towards a reef. You are the electrical officer.</p>
+<p>02:07. <b>MV Nightjar</b> is dark and drifting towards a reef. You are the engineer.</p>
 <p><b>Move:</b> drag anywhere, or WASD / arrow keys.<br><b>Use:</b> the round button, or E / Space.<br>Follow the amber arrow.</p>
 <div class="btns"><button id="go">Grab your torch</button></div>
 <p style="font-size:12px;color:#ffd99a">🔊 Turn your volume up.</p>
@@ -62,7 +62,7 @@ let P={x:600,y:170,a:0},step=0,t=0,dist=1500,bo=1,mode='title',keys={},joy=null,
 function beep(f,len=.15,type='square',v=.04){if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(out);o.start();o.stop(ac.currentTime+len)}
 // ---- the Captain shouting from the bridge ----
 let capTimer,nagT=14,nagN=0,warned=0;
-const NAG=['Chief! Where is my power?!','We are drifting! Move, move!','Electrical officer! Talk to me!','I have NO steering up here!','Do you want us on those rocks?!'];
+const NAG=['Chief! Where is my power?!','We are drifting! Move, move!','Engineer! Talk to me!','I have NO steering up here!','Do you want us on those rocks?!'];
 function say(text){const el=$('cap');el.textContent='📣 CAPTAIN: “'+text+'”';el.style.display='block';clearTimeout(capTimer);capTimer=setTimeout(()=>el.style.display='none',3800);
 try{const v=window.speechSynthesis;if(!v||!sound)return;v.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.rate=1.2;u.pitch=.7;u.volume=1;v.speak(u)}catch(e){}}
 function captainTick(dt){if(dist<750&&warned<1){warned=1;shake=.4;say('Seven hundred metres to the rocks! Hurry up!')}else if(dist<300&&warned<2){warned=2;shake=.7;say('Rocks dead ahead! All hands, brace!')}else if((nagT-=dt)<=0){nagT=18;say(NAG[nagN++%NAG.length])}}
@@ -134,8 +134,8 @@ cv.onpointerdown=e=>{joy={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};try{
 cv.onpointermove=e=>{if(joy&&joy.id===e.pointerId){joy.dx=e.clientX-joy.x;joy.dy=e.clientY-joy.y}};
 cv.onpointerup=cv.onpointercancel=e=>{if(joy&&joy.id===e.pointerId)joy=null};
 const hit=(x,y)=>x<22||y<22||x>W-22||y>H-22||BOX.some(b=>x>b[0]-13&&x<b[0]+b[2]+13&&y>b[1]-13&&y<b[1]+b[3]+13);
-function finish(win){mode=win?'win':'lost';closeSheet();engine();if(!win)sfx.crash();say(win?'She is moving! Brilliant work, officer!':'Brace! Brace! Brace!');const m=Math.max(0,Math.round(dist));
-const rank=!win?'Part of the reef now':bo===1&&m>500?'Legend of the engine room':m>250?'Solid officer':'Survived. Barely.';
+function finish(win){mode=win?'win':'lost';closeSheet();engine();if(!win)sfx.crash();say(win?'She is moving! Brilliant work, engineer!':'Brace! Brace! Brace!');const m=Math.max(0,Math.round(dist));
+const rank=!win?'Part of the reef now':bo===1&&m>500?'Legend of the engine room':m>250?'Solid engineer':'Survived. Barely.';
 let best='';if(win)try{const o=+localStorage.getItem('bas-best')||0;if(!o||t<o){localStorage.setItem('bas-best',t);best=o?'New personal best!':''}else best='Your best: '+clock(o)}catch(e){}
 const text=win?`I got MV Nightjar moving in ${clock(t)} with ${m} m to spare. Blackouts: ${bo}. Beat that. #BlackoutAtSea`:`I put MV Nightjar on the rocks after ${clock(t)}. Can you do better? #BlackoutAtSea`;
 setTimeout(()=>{sheet(`<h2>${win?'SHE’S MOVING':'CRUNCH.'}</h2><h1 style="font-size:24px">${rank}</h1><p>${text}</p><p style="color:#ffb23e">${best}</p><div class="btns"><button id="cp">Copy my score</button><button id="ag">Play again</button></div><p id="r"></p>`);
@@ -174,7 +174,7 @@ if(step<3){if(mode!=='title'&&drops.length<90)for(let k=0;k<3;k++)drops.push({x:
 drops=drops.filter(p=>(p.l-=.016)>0);drops.forEach(p=>{p.x+=p.vx*.016;p.y+=p.vy*.016;circle(p.x,p.y,3,'#9fd4ff')});
 // extinguisher
 if(step<11){rect(326,30,18,34,'#d8262c');rect(331,22,8,9,'#222')}
-// officer
+// engineer
 c.save();c.translate(P.x,P.y);c.rotate(P.a);const sw=Math.sin(walk)*7;rect(-4+sw,-13,12,7,'#111');rect(-4-sw,6,12,7,'#111');c.fillStyle='#e8622c';c.beginPath();c.ellipse(0,0,11,16,0,0,7);c.fill();rect(-2,-15,4,30,'#f5f5c8');rect(8,9,13,6,'#222');circle(1,0,9,'#ffd23e');c.restore();
 c.restore();
 // darkness + torch
